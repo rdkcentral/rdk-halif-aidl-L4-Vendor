@@ -342,6 +342,7 @@ class VTS_L4_AVMODULE : public UTCore
             metrics.framesDroppedFRC = -1;
             metrics.framesRepeatedFRC = -1;
             metrics.framesRepeatedMiss = -1;
+            metrics.underflow = -1;
             metrics.id = _sinkId.value;
 
             VIDEOSINK_GET_PROPERTY_SUCCESS(sinkHandle, videosink::Property::METRIC_FRAMES_RECEIVED, propertyValue);
@@ -378,6 +379,12 @@ class VTS_L4_AVMODULE : public UTCore
             if (propertyValue.has_value() && propertyValue->value.has_value())
             {
                 metrics.framesRepeatedMiss = propertyValue->value->get<PropertyValue::Value::Tag::intValue>();
+            }
+            propertyValue.reset();
+            VIDEOSINK_GET_PROPERTY_SUCCESS(sinkHandle, videosink::Property::METRIC_UNDERFLOW, propertyValue);
+            if (propertyValue.has_value() && propertyValue->value.has_value())
+            {
+                metrics.underflow = propertyValue->value->get<PropertyValue::Value::Tag::intValue>();
             }
             videoSinkMetrics.push_back(metrics);
         }
@@ -502,6 +509,16 @@ class VTS_L4_AVMODULE : public UTCore
             {
                 UT_ASSERT_TRUE(false);
             }*/
+            UT_LOG_INFO("Video sink metrics (id=%d): received=%d presented=%d droppedLate=%d"
+                        "droppedFRC=%d repeatedFRC=%d repeatedMiss=%d underflow=%d",
+                        videoSinkMetrics[i].id,
+                        videoSinkMetrics[i].receivedFrames,
+                        videoSinkMetrics[i].presentedFrames,
+                        videoSinkMetrics[i].framesDroppedLate,
+                        videoSinkMetrics[i].framesDroppedFRC,
+                        videoSinkMetrics[i].framesRepeatedFRC,
+                        videoSinkMetrics[i].framesRepeatedMiss,
+                        videoSinkMetrics[i].underflow);
             if(videoSinkMetrics[i].receivedFrames != -1)
             {
                 if(isTrickMode)
