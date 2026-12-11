@@ -556,6 +556,17 @@ class VTS_L4_AVMODULE : public UTCore
             {
                 UT_LOG_INFO("Video sink frames repeated miss metric is not yet implemented by the vendor");
             }
+            if(videoSinkMetrics[i].underflow != -1)
+            {
+                if(!isTrickMode)
+                {
+                    UT_ASSERT_EQUAL(videoSinkMetrics[i].underflow, 0);
+                }
+            }
+            else
+            {
+                UT_LOG_INFO("Video sink underflow metric is not yet implemented by the vendor");
+            }
             break;
         }
     }
