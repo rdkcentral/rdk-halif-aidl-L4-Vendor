@@ -381,7 +381,7 @@ class VTS_L4_AVMODULE : public UTCore
                 metrics.framesRepeatedMiss = propertyValue->value->get<PropertyValue::Value::Tag::intValue>();
             }
             propertyValue.reset();
-            VIDEOSINK_GET_PROPERTY_SUCCESS(sinkHandle, videosink::Property::METRIC_UNDERFLOW, propertyValue);
+            VIDEOSINK_GET_PROPERTY_SUCCESS(sinkHandle, videosink::Property::METRIC_UNDERFLOWED, propertyValue);
             if (propertyValue.has_value() && propertyValue->value.has_value())
             {
                 metrics.underflow = propertyValue->value->get<PropertyValue::Value::Tag::intValue>();
