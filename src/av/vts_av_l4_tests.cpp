@@ -167,6 +167,7 @@ class VTS_L4_AVMODULE : public UTCore
             vector<IVideoDecoder::Id> videoDecoderIds;
             vector<IAudioSink::Id> audioSinkIds;
             vector<IVideoSink::Id> videoSinkIds;
+            vector<IAVClock::Id> avClockIds;
 
             //TODO: check if this required
             android::ProcessState::self()->startThreadPool();
@@ -240,6 +241,18 @@ class VTS_L4_AVMODULE : public UTCore
                 VIDEOSINK_REGISTER_EVENT_SUCCESS(videoSink, videoSinkEventListener);
 
                 mVideoSinkList.push_back({_sinkId, videoSink, videoSinkEventListener});
+            }
+
+            /* Get the AV Clock IDs */
+            UT_ASSERT_TRUE(gAVClockManagerService !- nullptr);
+            AVCLOCK_MANAGER_GETAVCLOCKIDS(avClockIds);
+            for(const auto& _clockId: avClockIds)
+            {
+                sp<IAVClock> avClock;
+                sp<AVClockEventListener> eventListener = new AVClockEventListener(_clockId.value);
+                AVCLOCK_MANAGER_GETAVCLOCK_SUCCESS(_clockId, avClock);
+                AVCLOCK_REGISTER_EVENT_SUCCESS(avClock, eventListener);
+                mAVClockList.push_back({_clockId, avClock, eventListener});
             }
 
         } catch (const std::exception& ex) {
