@@ -77,6 +77,7 @@
 #include "vts_audiosink.h"
 #include "vts_videosink.h"
 #include "vts_avbuffer.h"
+#include "vts_avclock.h"
 
 using namespace std;
 
@@ -116,6 +117,13 @@ typedef struct videoSinkMetrics
     int32_t underflow;
 } videoSinkMetrics_t;
 
+typedef struct avClockMetrics
+{
+    int32_t id;
+    int32_t avSyncAccuracyMs;
+    int32_t avResyncCount;
+} avClockMetrics_t;
+
 static vtsL4AVTestConfiguration_t gTestConfiguration;
 static vtsL4AVStreamConfiguration_t gStreamConfiguration;
 static vector<audioDecoderMetrics_t> gAudioDecoderMetrics;
@@ -125,6 +133,7 @@ static vector<videoDecoderMetrics_t> gVideoDecoderMetrics;
 static videoDecoderMetrics_t gActualVideoDecoderMetrics;
 static vector<videoSinkMetrics_t> gVideoSinkMetrics;
 static videoSinkMetrics_t gActualVideoSinkMetrics;
+static vector<avClockMetrics_t> gAVClockMetrics;
 HeapMetrics gBeforeHeapMetrics, gAfterHeapMetrics;
 HeapMetrics gBeforeSecureHeapMetrics, gAfterSecureHeapMetrics;
 
@@ -149,6 +158,7 @@ class VTS_L4_AVMODULE : public UTCore
         vector<tuple<IAudioSink::Id, sp<IAudioSink>, sp<AudioSinkEventListener>>> mAudioSinkList;
         vector<tuple<IVideoDecoder::Id, sp<IVideoDecoder>, sp<VideoDecoderEventListener>>> mVideoDecoderList;
         vector<tuple<IVideoSink::Id, sp<IVideoSink>, sp<VideoSinkEventListener>>> mVideoSinkList;
+        vector<tuple<IAVClock::Id, sp<IAVClock>, sp<AVClockEventListener>>> mAVClockList;
 
     void SetUp() override
     {
@@ -389,6 +399,31 @@ class VTS_L4_AVMODULE : public UTCore
             videoSinkMetrics.push_back(metrics);
         }
     }
+    void getAVClockMetrics(vector<avClockMetrics_t> &avClockMetrics)
+    {
+        avClockMetrics.clear();
+        for (const auto& [_clockId, clockHandle, eventListener] : mAVClockList)
+        {
+            avClockMetrics_t metrics;
+            optional<PropertyValue> propertyValue;
+            metrics.id = _clockId.value;
+            metrics.avSyncAccuracyMs = -1;
+            metrics.avResyncCount = -1;
+            propertyValue.reset();
+            AVCLOCK_GET_PROPERTY_SUCCESS(clockHandle, avclock::Property::METRIC_AV_SYNC_ACCURACY_MS, propertyValue);
+            if (propertyValue.has_value() && propertyValue->value.has_value())
+            {
+                metrics.avSyncAccuracyMs = propertyValue->value->get<PropertyValue::Value::Tag::intValue>();
+            }
+            propertyValue.reset();
+            AVCLOCK_GET_PROPERTY_SUCCESS(clockHandle, avclock::Property::METRIC_AV_RESYNC_COUNT, propertyValue);
+            if (propertyValue.has_value() && propertyValue->value.has_value())
+            {
+                metrics.avResyncCount = propertyValue->value->get<PropertyValue::Value::Tag::intValue>();
+            }
+            avClockMetrics.push_back(metrics);
+        }
+    }
 
     void validateAudioDecoderMetrics(int32_t id,
                                      vector<audioDecoderMetrics_t> &audioDecoderMetrics,
@@ -571,6 +606,36 @@ class VTS_L4_AVMODULE : public UTCore
         }
     }
 
+    void validateAVClockMetrics(int32_t id, vector<avClockMetrics_t> &avClockMetrics, bool isTrickMode)
+    {
+        for (size_t i = 0; i < avClockMetrics.size(); ++i)
+        {
+            if(avClockMetrics[i].id != id)
+            continue;
+            if(avClockMetrics[i].avSyncAccuracyMs != -1)
+            {
+                UT_LOG_INFO("AV sync accuracy (audio after video): %d ms", avClockMetrics[i].avSyncAccuracyMs);
+            }
+            else
+            {
+                UT_LOG_INFO("AV sync accuracy metric is not yet implemented by the vendor");
+            }
+            if(avClockMetrics[i].avResyncCount != -1)
+            {
+                UT_LOG_INFO("AV resync count: %d", avClockMetrics[i].avResyncCount);
+                if(!isTrickMode)
+                {
+                    UT_ASSERT_EQUAL(avClockMetrics[i].avResyncCount, 0);
+                }
+            }
+            else
+            {
+                UT_LOG_INFO("AV resync count metric is not yet implemented by the vendor");
+            }
+            break;
+        }
+    }
+
     void playWithTrickModes(std::string streamPath, std::vector<vtsL4TrickMode_t> trickModes)
     {
         string playerName = vts_av_parse_get_palayer("AVModule");
@@ -676,6 +741,7 @@ class VTS_L4_AVMODULE : public UTCore
             gAudioDecoderMetrics[0].droppedFrames);
 
         getVideoSinkMetrics(gVideoSinkMetrics);
+        getAVClockMetrics(gAVClockMetrics);
 
         bool isTrickMode = hasTrickModeAction(trickModes);
         validateAudioDecoderMetrics(gAudioDecoderMetrics[0].id,
@@ -684,6 +750,7 @@ class VTS_L4_AVMODULE : public UTCore
                                     gVideoDecoderMetrics, gActualVideoDecoderMetrics, isTrickMode);
         validateVideoSinkMetrics(gVideoSinkMetrics[0].id,
                                     gVideoSinkMetrics, gActualVideoSinkMetrics, isTrickMode);
+        validateAVClockMetrics(gAVClockMetrics[0].id, gAVClockMetrics, isTrickMode);
         mPlayer->stop();
         mPlayer->close();
         mPlayer.reset();
