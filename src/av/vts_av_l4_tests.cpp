@@ -244,7 +244,7 @@ class VTS_L4_AVMODULE : public UTCore
             }
 
             /* Get the AV Clock IDs */
-            UT_ASSERT_TRUE(gAVClockManagerService !- nullptr);
+            UT_ASSERT_TRUE(gAVClockManagerService != nullptr);
             AVCLOCK_MANAGER_GETAVCLOCKIDS(avClockIds);
             for(const auto& _clockId: avClockIds)
             {
