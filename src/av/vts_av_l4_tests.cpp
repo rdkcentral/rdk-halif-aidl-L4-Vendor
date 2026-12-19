@@ -598,6 +598,7 @@ class VTS_L4_AVMODULE : public UTCore
                 }
                 case VTS_L4_PLAYER_SEEK:
                 {
+                    harvestVideoFirstFrame();
                     if(trickMode.position < 0)
                     {
                         UT_LOG_INFO("Playing JUMP Backward: %ld ms", trickMode.position);
@@ -628,6 +629,7 @@ class VTS_L4_AVMODULE : public UTCore
                     UT_ASSERT_TRUE(false);
             }
         }
+        harvestVideoFirstFrame();
         UT_LOG_INFO("METRICS_DEBUG: Reading metrics before the player stops");
         getVideoDecoderMetrics(gVideoDecoderMetrics);
         UT_LOG_INFO(
@@ -656,6 +658,8 @@ class VTS_L4_AVMODULE : public UTCore
                                     gVideoDecoderMetrics, gActualVideoDecoderMetrics, isTrickMode);
         validateVideoSinkMetrics(gVideoSinkMetrics[0].id,
                                     gVideoSinkMetrics, gActualVideoSinkMetrics, isTrickMode);
+        validateDecoderEvents();
+        validateSinkEvents(buildExpectations(trickModes));
         mPlayer->stop();
         mPlayer->close();
         mPlayer.reset();
@@ -663,11 +667,11 @@ class VTS_L4_AVMODULE : public UTCore
 
     void startTest(const char* moduleName, const char * testGroup, const char *testName)
     {
-	UT_LOG_INFO("METRICS_DEBUG: Entering startTest()");
+        UT_LOG_INFO("METRICS_DEBUG: Entering startTest()");
         UT_status_t status;
         bool requireQualityCheck = false;
-	bool isAudioTrackSwitch = (strcmp(testName, "AudioTrackSwitch") == 0);
-	bool isVideoTrackSwitch = (strcmp(testName, "VideoTrackSwitch") == 0);
+        bool isAudioTrackSwitch = (strcmp(testName, "AudioTrackSwitch") == 0);
+        bool isVideoTrackSwitch = (strcmp(testName, "VideoTrackSwitch") == 0);
         // TODO: Currently all platforms support only one id (0).
         // Update this at runtime when multi-instance support is available.
         int32_t id = 0;
@@ -703,6 +707,7 @@ class VTS_L4_AVMODULE : public UTCore
                 gStreamConfiguration.numOfAudioErrorFrames,
                 gStreamConfiguration.numOfVideoErrorFrames);
             UT_LOG_INFO("Testing Stream: %s", gStreamConfiguration.input.c_str());
+            resetAllListeners();
             /* Get the metrics before start of play */
             AVBUFFER_GETMETRICS(gAVBufferManager, false, gBeforeHeapMetrics);
             AVBUFFER_GETMETRICS(gAVBufferManager, true, gBeforeSecureHeapMetrics);
@@ -727,22 +732,23 @@ class VTS_L4_AVMODULE : public UTCore
                UT_LOG_INFO("[Test] Play stream");
                mPlayer->play(gStreamConfiguration.input);
                // Let track 1 play for 30 seconds
-	       this_thread::sleep_for(chrono::milliseconds(gTestConfiguration.playDealy));
+               this_thread::sleep_for(chrono::milliseconds(gTestConfiguration.playDealy));
                //this_thread::sleep_for(chrono::seconds(30));
                // Switch track 1 -> track 2
                UT_LOG_INFO("[Test] Switch audio track: 1 -> 2");
                bool switchResult = mPlayer->switchAudioTrack(1);
                UT_ASSERT_TRUE(switchResult);
                // Let track 2 play for 30 seconds
-	       this_thread::sleep_for(chrono::milliseconds(gTestConfiguration.playDealy));
+               this_thread::sleep_for(chrono::milliseconds(gTestConfiguration.playDealy));
                //this_thread::sleep_for(chrono::seconds(30));
                // Switch track 2 -> track 1
                UT_LOG_INFO("[Test] Switch audio track: 2 -> 1");
                switchResult = mPlayer->switchAudioTrack(0);
                UT_ASSERT_TRUE(switchResult);
                // Let track 1 play again for 15 seconds
-	       this_thread::sleep_for(chrono::milliseconds(gTestConfiguration.playDealy));
+               this_thread::sleep_for(chrono::milliseconds(gTestConfiguration.playDealy));
                //this_thread::sleep_for(chrono::seconds(30));
+               validateTrackSwitchEvents();
                mPlayer->stop();
                mPlayer->close();
                mPlayer.reset();
@@ -768,22 +774,23 @@ class VTS_L4_AVMODULE : public UTCore
                UT_LOG_INFO("[Test] Play stream");
                mPlayer->play(gStreamConfiguration.input);
                // Let track 1 play for 30 seconds
-	       this_thread::sleep_for(chrono::milliseconds(gTestConfiguration.playDealy));
+               this_thread::sleep_for(chrono::milliseconds(gTestConfiguration.playDealy));
                //this_thread::sleep_for(chrono::seconds(30));
                // Switch track 1 -> track 2
                UT_LOG_INFO("[Test] Switch video track: 1 -> 2");
                bool switchResult = mPlayer->switchVideoTrack(1);
                UT_ASSERT_TRUE(switchResult);
                // Let track 2 play for 30 seconds
-	       this_thread::sleep_for(chrono::milliseconds(gTestConfiguration.playDealy));
+               this_thread::sleep_for(chrono::milliseconds(gTestConfiguration.playDealy));
                //this_thread::sleep_for(chrono::seconds(30));
                // Switch track 2 -> track 1
                UT_LOG_INFO("[Test] Switch video track: 2 -> 1");
                switchResult = mPlayer->switchVideoTrack(0);
                UT_ASSERT_TRUE(switchResult);
                // Let track 1 play again for 15 seconds
-	       this_thread::sleep_for(chrono::milliseconds(gTestConfiguration.playDealy));
+               this_thread::sleep_for(chrono::milliseconds(gTestConfiguration.playDealy));
                //this_thread::sleep_for(chrono::seconds(30));
+               validateTrackSwitchEvents();
                mPlayer->stop();
                mPlayer->close();
                mPlayer.reset();
@@ -855,6 +862,165 @@ class VTS_L4_AVMODULE : public UTCore
             }
         }
         return false;
+    }
+
+    /* ===================== Event validation (issue: L4 listener checks) ===================== */
+
+    struct EventExpectations
+    {
+        bool plainPlay = true;    // no pause/seek/trick => underflow not allowed
+        bool expectEos = false;   // stream plays to completion
+        int  seeks     = 0;       // each seek => flush + a new first frame
+    };
+
+    static EventExpectations buildExpectations(const std::vector<vtsL4TrickMode_t>& modes)
+    {
+        EventExpectations e;
+        bool stopped = false, runToEnd = false;
+        for (const auto& m : modes)
+        {
+            if (m.action == VTS_L4_PLAYER_SEEK) e.seeks++;
+            if (m.action == VTS_L4_PLAYER_STOP) stopped = true;
+            if (m.action == VTS_L4_PLAYER_PLAY && m.duration <= 0) runToEnd = true;
+        }
+        e.plainPlay = !hasTrickModeAction(modes);
+        e.expectEos = runToEnd && !stopped;
+        return e;
+    }
+
+    /* If rdk-halif-aidl exposes an UNDEFINED_TIME constant, also compare against it here */
+    static bool isValidPts(int64_t pts) { return pts >= 0; }
+
+    /* One first-frame PTS per play/seek segment (the video listener only records the first one) */
+    std::vector<int64_t> mVideoFirstPts;
+
+    /* Unregister the old audio sink listener and register a fresh one (it has no reset) */
+    void replaceAudioSinkListeners()
+    {
+        for (auto& [id, h, l] : mAudioSinkList)
+        {
+            AUDIOSINK_UNREGISTER_EVENT_SUCCESS(h, l);
+            sp<AudioSinkEventListener> fresh = new AudioSinkEventListener(id.value);
+            AUDIOSINK_REGISTER_EVENT_SUCCESS(h, fresh);
+            l = fresh;
+        }
+    }
+
+    /* Call at the start of every stream so events don't leak between streams */
+    void resetAllListeners()
+    {
+        for (auto& [id, h, l] : mAudioDecoderList) { l->resetErrors(); l->resetStateChanges(); }
+        for (auto& [id, h, l] : mVideoDecoderList) { l->resetQueues(); }
+        for (auto& [id, h, l] : mVideoSinkList)
+        {
+            l->resetFirstFrameRendered();
+            l->resetFlushComplete();
+            l->resetEos();
+            l->resetUnderflow();
+            l->resetResumed();
+            l->resetStateChanges();
+        }
+        replaceAudioSinkListeners();
+        mVideoFirstPts.clear();
+    }
+
+    /* Close the current play/seek segment: record its first-frame PTS, then re-arm the listener */
+    void harvestVideoFirstFrame()
+    {
+        if (mVideoSinkList.empty()) return;
+        auto& vSink = std::get<2>(mVideoSinkList.front());
+        vSink->waitForFFR(chrono::milliseconds(2000));
+        auto v = vSink->getFirstPTS();
+        if (!v.empty()) mVideoFirstPts.push_back(v.front());
+        vSink->resetFirstFrameRendered();
+    }
+
+    /* Pop until n items are read. Each empty attempt costs 1 s inside the listener. */
+    template <typename F>
+    static std::vector<int64_t> drainAtLeast(F&& getNext, size_t n, int attempts = 1)
+    {
+        std::vector<int64_t> out;
+        while (out.size() < n && attempts > 0)
+        {
+            int64_t v = -1;
+            if (getNext(v)) out.push_back(v); else --attempts;
+        }
+        return out;
+    }
+
+    void validateDecoderEvents()
+    {
+        UT_ASSERT_TRUE(!mAudioDecoderList.empty() && !mVideoDecoderList.empty());
+
+        /* Same convention as the metrics: only decoder index 0 is in use today */
+        auto& aDec = std::get<2>(mAudioDecoderList.front());
+        auto& vDec = std::get<2>(mVideoDecoderList.front());
+
+        UT_ASSERT_EQUAL(aDec->getErrorCount(), static_cast<int32_t>(gStreamConfiguration.numOfAudioErrorFrames));
+        UT_ASSERT_EQUAL(vDec->getErrorCount(), static_cast<int32_t>(gStreamConfiguration.numOfVideoErrorFrames));
+
+        UT_ASSERT_TRUE(aDec->checkStateTransistion(AudioDecoderState::STARTING, AudioDecoderState::STARTED));
+        UT_ASSERT_TRUE(vDec->checkStateTransistion(::com::rdk::hal::videodecoder::State::STARTING,
+                                                  ::com::rdk::hal::videodecoder::State::STARTED));
+    }
+
+    void validateSinkEvents(const EventExpectations& e)
+    {
+        UT_ASSERT_TRUE(!mAudioSinkList.empty() && !mVideoSinkList.empty());
+        auto& vSink = std::get<2>(mVideoSinkList.front());
+        auto& aSink = std::get<2>(mAudioSinkList.front());
+        const size_t expectedFirst = 1 + static_cast<size_t>(e.seeks);
+
+        /* ---- Video sink ---- */
+        UT_ASSERT_TRUE(mVideoFirstPts.size() == expectedFirst);   // one per segment
+        for (auto pts : mVideoFirstPts) UT_ASSERT_TRUE(isValidPts(pts));
+
+        if (e.expectEos)
+        {
+            UT_ASSERT_TRUE(vSink->waitForEosEvent(chrono::milliseconds(5000)));
+            auto vEos = vSink->getEosPTS();
+            UT_ASSERT_TRUE(!vEos.empty() && isValidPts(vEos.back()));
+            UT_ASSERT_TRUE(vEos.back() >= mVideoFirstPts.back());
+        }
+        if (e.plainPlay) UT_ASSERT_EQUAL(vSink->getUnderflowCount(), 0);
+        UT_ASSERT_TRUE(vSink->getResumedCount() >= vSink->getUnderflowCount());
+        UT_ASSERT_TRUE(vSink->getFlushCompleteCount() >= e.seeks);
+        UT_ASSERT_TRUE(vSink->checkStateTransistion(videosink::State::STARTING, videosink::State::STARTED));
+
+        /* ---- Audio sink ---- */
+        auto aFirst = drainAtLeast([&](int64_t& p){ return aSink->getNextFirstFrameRenderedPTS(p); }, expectedFirst);
+        UT_ASSERT_TRUE(aFirst.size() >= expectedFirst);
+        for (auto pts : aFirst) UT_ASSERT_TRUE(isValidPts(pts));
+
+        if (e.expectEos)
+        {
+            auto aEos = drainAtLeast([&](int64_t& p){ return aSink->getNextEndOfStreamPTS(p); }, 1, 5);  // up to ~5 s
+            UT_ASSERT_TRUE(!aEos.empty() && isValidPts(aEos.back()));
+            UT_ASSERT_TRUE(aEos.back() >= aFirst.back());
+        }
+
+        const int32_t aUnder = aSink->getUnderFlowCount(false);
+        if (e.plainPlay) UT_ASSERT_EQUAL(aUnder, 0);
+        if (aUnder > 0)
+        {
+            auto aResumed = drainAtLeast([&](int64_t& p){ return aSink->getNextAudioResumedPTS(p); }, aUnder);
+            UT_ASSERT_TRUE(static_cast<int32_t>(aResumed.size()) >= aUnder);
+        }
+        UT_ASSERT_TRUE(aSink->getFlushCompleteCount(false) >= e.seeks);
+        UT_ASSERT_TRUE(aSink->checkStateTransistion(::com::rdk::hal::audiosink::State::STARTING,
+                                                   ::com::rdk::hal::audiosink::State::STARTED));
+    }
+
+    /* Track switches may or may not flush/underflow depending on the vendor, so those are not asserted */
+    void validateTrackSwitchEvents()
+    {
+        harvestVideoFirstFrame();
+        EventExpectations e;
+        e.plainPlay = false;
+        e.expectEos = false;
+        e.seeks     = 0;
+        validateDecoderEvents();
+        validateSinkEvents(e);
     }
 
 /*
