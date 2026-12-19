@@ -932,6 +932,8 @@ class VTS_L4_AVMODULE : public UTCore
         vSink->waitForFFR(chrono::milliseconds(2000));
         auto v = vSink->getFirstPTS();
         if (!v.empty()) mVideoFirstPts.push_back(v.front());
+        UT_LOG_INFO("Event check: video first-frame PTS recorded: %lld (segments so far: %zu)",
+                    static_cast<long long>(v.front()), mVideoFirstPts.size());
         vSink->resetFirstFrameRendered();
     }
 
@@ -950,6 +952,7 @@ class VTS_L4_AVMODULE : public UTCore
 
     void validateDecoderEvents()
     {
+        UT_LOG_INFO("Starting to validate decoder Events");
         UT_ASSERT_TRUE(!mAudioDecoderList.empty() && !mVideoDecoderList.empty());
 
         /* Same convention as the metrics: only decoder index 0 is in use today */
@@ -966,6 +969,7 @@ class VTS_L4_AVMODULE : public UTCore
 
     void validateSinkEvents(const EventExpectations& e)
     {
+        UT_LOG_INFO("Starting to validate Sink Events");
         UT_ASSERT_TRUE(!mAudioSinkList.empty() && !mVideoSinkList.empty());
         auto& vSink = std::get<2>(mVideoSinkList.front());
         auto& aSink = std::get<2>(mAudioSinkList.front());
