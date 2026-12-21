@@ -60,6 +60,7 @@
 #include <thread>
 #include <chrono>
 #include <cstring>
+#include <cstdint>
 
 #include <ut.h>
 #include <ut_log.h>
@@ -856,10 +857,10 @@ class VTS_L4_AVMODULE : public UTCore
         {
             if(m.action == VTS_L4_PLAYER_SEEK ||
                m.action == VTS_L4_PLAYER_TRICK_MODE ||
-	       m.action == VTS_L4_PLAYER_PAUSE)
-            {
-                return true;
-            }
+               m.action == VTS_L4_PLAYER_PAUSE)
+               {
+                   return true;
+               }
         }
         return false;
     }
@@ -876,15 +877,19 @@ class VTS_L4_AVMODULE : public UTCore
     static EventExpectations buildExpectations(const std::vector<vtsL4TrickMode_t>& modes)
     {
         EventExpectations e;
-        bool stopped = false, runToEnd = false;
+        bool runToEnd = false;
         for (const auto& m : modes)
         {
             if (m.action == VTS_L4_PLAYER_SEEK) e.seeks++;
-            if (m.action == VTS_L4_PLAYER_STOP) stopped = true;
-            if (m.action == VTS_L4_PLAYER_PLAY && m.duration <= 0) runToEnd = true;
+            if (m.action == VTS_L4_PLAYER_PLAY && (m.duration <= 0 || m.duration >= INT32_MAX)) runToEnd = true;
         }
         e.plainPlay = !hasTrickModeAction(modes);
-        e.expectEos = runToEnd && !stopped;
+        e.expectEos = runToEnd;
+        if (!modes.empty())
+        {
+            auto last = modes.back().action;
+            e.endsPlaying = (last != VTS_L4_PLAYER_PAUSE && last!= VTS_L4_PLAYER_STOP);
+        }
         return e;
     }
 
@@ -931,9 +936,16 @@ class VTS_L4_AVMODULE : public UTCore
         auto& vSink = std::get<2>(mVideoSinkList.front());
         vSink->waitForFFR(chrono::milliseconds(2000));
         auto v = vSink->getFirstPTS();
-        if (!v.empty()) mVideoFirstPts.push_back(v.front());
-        UT_LOG_INFO("Event check: video first-frame PTS recorded: %lld (segments so far: %zu)",
-                    static_cast<long long>(v.front()), mVideoFirstPts.size());
+        if(!v.empty())
+        {
+            mVideoFirstPts.push_back(v.front());
+            UT_LOG_INFO("Event check : Video first-frame recorded: %lld (segments so far: %zu)",
+                        static_cast<long long>(v.front()), mVideoFirstPts.size());
+        }
+        else
+        {
+            UT_LOG_ERROR("Event check : No video first frame within 2000ms");
+        }
         vSink->resetFirstFrameRendered();
     }
 
