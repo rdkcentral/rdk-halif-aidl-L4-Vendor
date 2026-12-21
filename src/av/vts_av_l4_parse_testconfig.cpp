@@ -243,6 +243,34 @@ UT_status_t vts_av_parse_streamconfig(string stream, vtsL4AVStreamConfiguration_
     stream_details = stream_info + "." + "video_error_frames";
     streamConfiguration.numOfVideoErrorFrames = ut_kvp_getUInt32Field(kvpTestInstance, stream_details.c_str());
 
+    streamConfiguration.hasAvSyncLimits = false;
+    streamConfiguration.avSyncMinMs = 0;
+    streamConfiguration.avSyncMaxMs = 0;
+
+    string leadKey = stream_info + "." + "av_sync_max_audio_lead_ms";
+    string lagKey  = stream_info + "." + "av_sync_max_audio_lag_ms";
+    if (ut_kvp_fieldPresent(kvpTestInstance, leadKey.c_str()) &&
+        ut_kvp_fieldPresent(kvpTestInstance, lagKey.c_str()))
+    {
+        streamConfiguration.avSyncMinMs = -static_cast<int32_t>(ut_kvp_getUInt32Field(kvpTestInstance, leadKey.c_str()));
+        streamConfiguration.avSyncMaxMs =  static_cast<int32_t>(ut_kvp_getUInt32Field(kvpTestInstance, lagKey.c_str()));
+        streamConfiguration.hasAvSyncLimits = true;
+    }
+
+    streamConfiguration.hasAvSyncLimits = false;
+    streamConfiguration.avSyncMinMs = 0;
+    streamConfiguration.avSyncMaxMs = 0;
+
+    string leadKey = stream_info + "." + "av_sync_max_audio_lead_ms";
+    string lagKey  = stream_info + "." + "av_sync_max_audio_lag_ms";
+    if (ut_kvp_fieldPresent(kvpTestInstance, leadKey.c_str()) &&
+            ut_kvp_fieldPresent(kvpTestInstance, lagKey.c_str()))
+    {
+        streamConfiguration.avSyncMinMs = -static_cast<int32_t>(ut_kvp_getUInt32Field(kvpTestInstance, leadKey.c_str()));
+        streamConfiguration.avSyncMaxMs =  static_cast<int32_t>(ut_kvp_getUInt32Field(kvpTestInstance, lagKey.c_str()));
+        streamConfiguration.hasAvSyncLimits = true;
+    }
+
     return UT_STATUS_OK;
 }
 /** @} */ // End of AV_MODULE_HALTEST_L4_PARSE_TESTCONFIG

@@ -628,6 +628,11 @@ class VTS_L4_AVMODULE : public UTCore
             if(avClockMetrics[i].avSyncAccuracyMs != -1)
             {
                 UT_LOG_INFO("AV sync accuracy (audio after video): %d ms", avClockMetrics[i].avSyncAccuracyMs);
+                if(!isTrickMode && gStreamConfiguration.hasAvSyncLimits)
+                {
+                    UT_ASSERT_TRUE(avClockMetrics[i].avSyncAccuracyMs >= gStreamConfiguration.avSyncMinMs);
+                    UT_ASSERT_TRUE(avClockMetrics[i].avSyncAccuracyMs <= gStreamConfiguration.avSyncMaxMs);
+                }
             }
             else
             {

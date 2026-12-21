@@ -111,6 +111,9 @@ typedef struct vtsL4AVStreamConfiguration
     uint32_t numOfVideoFrames;
     uint32_t numOfAudioErrorFrames;
     uint32_t numOfVideoErrorFrames;
+    uint32_t avSyncMinMs;
+    uint32_t avSyncMaxMs;
+    bool hasAvSyncLimits;
 } vtsL4AVStreamConfiguration_t;
 
 UT_status_t vts_av_parse_testconfig(const char *module, const char *testGroup, const char *testName, vtsL4AVTestConfiguration_t& testConfiguration);

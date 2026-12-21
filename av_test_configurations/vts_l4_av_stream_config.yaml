@@ -28,3 +28,5 @@ AVStreams:
     video_frames: 30 # Number of video frames
     audio_error_frames: 0 # Number of audio error frames
     video_error_frames: 0 # Number of video error frames
+    av_sync_max_audio_lead_ms: 125 # audio may be at most this early vs video
+    av_sync_max_audio_lag_ms: 45 # audio may be at most this late vs video
