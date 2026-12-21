@@ -885,11 +885,6 @@ class VTS_L4_AVMODULE : public UTCore
         }
         e.plainPlay = !hasTrickModeAction(modes);
         e.expectEos = runToEnd;
-        if (!modes.empty())
-        {
-            auto last = modes.back().action;
-            e.endsPlaying = (last != VTS_L4_PLAYER_PAUSE && last!= VTS_L4_PLAYER_STOP);
-        }
         return e;
     }
 
@@ -996,7 +991,8 @@ class VTS_L4_AVMODULE : public UTCore
             UT_ASSERT_TRUE(vSink->waitForEosEvent(chrono::milliseconds(5000)));
             auto vEos = vSink->getEosPTS();
             UT_ASSERT_TRUE(!vEos.empty() && isValidPts(vEos.back()));
-            UT_ASSERT_TRUE(vEos.back() >= mVideoFirstPts.back());
+            UT_ASSERT_TRUE(!vEos.empty() && !mVideoFirstPts.empty() && isValidPts(vEos.back())
+                           && vEos.back() >= mVideoFirstPts.back());
         }
         if (e.plainPlay) UT_ASSERT_EQUAL(vSink->getUnderflowCount(), 0);
         UT_ASSERT_TRUE(vSink->getResumedCount() >= vSink->getUnderflowCount());
@@ -1012,7 +1008,8 @@ class VTS_L4_AVMODULE : public UTCore
         {
             auto aEos = drainAtLeast([&](int64_t& p){ return aSink->getNextEndOfStreamPTS(p); }, 1, 5);  // up to ~5 s
             UT_ASSERT_TRUE(!aEos.empty() && isValidPts(aEos.back()));
-            UT_ASSERT_TRUE(aEos.back() >= aFirst.back());
+            UT_ASSERT_TRUE(!aEos.empty() && !aFirst.empty() && isValidPts(aEos.back())
+                           && aEos.back() >= aFirst.back());
         }
 
         const int32_t aUnder = aSink->getUnderFlowCount(false);
