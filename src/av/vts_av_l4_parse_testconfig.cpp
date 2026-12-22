@@ -249,11 +249,11 @@ UT_status_t vts_av_parse_streamconfig(string stream, vtsL4AVStreamConfiguration_
 
     string maxKey = stream_info + "." + "av_sync_max_ms";
     string minKey  = stream_info + "." + "av_sync_min_ms";
-    if (ut_kvp_fieldPresent(kvpTestInstance, leadKey.c_str()) &&
-        ut_kvp_fieldPresent(kvpTestInstance, lagKey.c_str()))
+    if (ut_kvp_fieldPresent(kvpTestInstance, maxKey.c_str()) &&
+        ut_kvp_fieldPresent(kvpTestInstance, minKey.c_str()))
     {
-        streamConfiguration.avSyncMinMs = -static_cast<int32_t>(ut_kvp_getUInt32Field(kvpTestInstance, minKey.c_str()));
-        streamConfiguration.avSyncMaxMs =  static_cast<int32_t>(ut_kvp_getUInt32Field(kvpTestInstance, maxKey.c_str()));
+        streamConfiguration.avSyncMinMs = static_cast<int32_t>(ut_kvp_getUInt32Field(kvpTestInstance, minKey.c_str()));
+        streamConfiguration.avSyncMaxMs = static_cast<int32_t>(ut_kvp_getUInt32Field(kvpTestInstance, maxKey.c_str()));
         streamConfiguration.hasAvSyncLimits = true;
     }
 
