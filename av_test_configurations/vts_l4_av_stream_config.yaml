@@ -28,3 +28,5 @@ AVStreams:
     video_frames: 30 # Number of video frames
     audio_error_frames: 0 # Number of audio error frames
     video_error_frames: 0 # Number of video error frames
+    av_sync_max_ms: 40 # This is the relative time of audio AFTER video in milliseconds
+    av_sync_min_ms: -20 # It can be a negative value if audio is before video in milliseconds

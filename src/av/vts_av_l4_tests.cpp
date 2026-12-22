@@ -77,6 +77,7 @@
 #include "vts_audiosink.h"
 #include "vts_videosink.h"
 #include "vts_avbuffer.h"
+#include "vts_avclock.h"
 
 using namespace std;
 
@@ -116,6 +117,13 @@ typedef struct videoSinkMetrics
     int32_t underflow;
 } videoSinkMetrics_t;
 
+typedef struct avClockMetrics
+{
+    int32_t id;
+    int32_t avSyncAccuracyMs;
+    int32_t avResyncCount;
+} avClockMetrics_t;
+
 static vtsL4AVTestConfiguration_t gTestConfiguration;
 static vtsL4AVStreamConfiguration_t gStreamConfiguration;
 static vector<audioDecoderMetrics_t> gAudioDecoderMetrics;
@@ -125,6 +133,7 @@ static vector<videoDecoderMetrics_t> gVideoDecoderMetrics;
 static videoDecoderMetrics_t gActualVideoDecoderMetrics;
 static vector<videoSinkMetrics_t> gVideoSinkMetrics;
 static videoSinkMetrics_t gActualVideoSinkMetrics;
+static vector<avClockMetrics_t> gAVClockMetrics;
 HeapMetrics gBeforeHeapMetrics, gAfterHeapMetrics;
 HeapMetrics gBeforeSecureHeapMetrics, gAfterSecureHeapMetrics;
 
@@ -149,6 +158,7 @@ class VTS_L4_AVMODULE : public UTCore
         vector<tuple<IAudioSink::Id, sp<IAudioSink>, sp<AudioSinkEventListener>>> mAudioSinkList;
         vector<tuple<IVideoDecoder::Id, sp<IVideoDecoder>, sp<VideoDecoderEventListener>>> mVideoDecoderList;
         vector<tuple<IVideoSink::Id, sp<IVideoSink>, sp<VideoSinkEventListener>>> mVideoSinkList;
+        vector<tuple<IAVClock::Id, sp<IAVClock>, sp<AVClockEventListener>>> mAVClockList;
 
     void SetUp() override
     {
@@ -157,6 +167,7 @@ class VTS_L4_AVMODULE : public UTCore
             vector<IVideoDecoder::Id> videoDecoderIds;
             vector<IAudioSink::Id> audioSinkIds;
             vector<IVideoSink::Id> videoSinkIds;
+            vector<IAVClock::Id> avClockIds;
 
             //TODO: check if this required
             android::ProcessState::self()->startThreadPool();
@@ -230,6 +241,18 @@ class VTS_L4_AVMODULE : public UTCore
                 VIDEOSINK_REGISTER_EVENT_SUCCESS(videoSink, videoSinkEventListener);
 
                 mVideoSinkList.push_back({_sinkId, videoSink, videoSinkEventListener});
+            }
+
+            /* Get the AV Clock IDs */
+            UT_ASSERT_TRUE(gAVClockManagerService != nullptr);
+            AVCLOCK_MANAGER_GETAVCLOCKIDS(avClockIds);
+            for(const auto& _clockId: avClockIds)
+            {
+                sp<IAVClock> avClock;
+                sp<AVClockEventListener> eventListener = new AVClockEventListener(_clockId.value);
+                AVCLOCK_MANAGER_GETAVCLOCK_SUCCESS(_clockId, avClock);
+                AVCLOCK_REGISTER_EVENT_SUCCESS(avClock, eventListener);
+                mAVClockList.push_back({_clockId, avClock, eventListener});
             }
 
         } catch (const std::exception& ex) {
@@ -342,6 +365,7 @@ class VTS_L4_AVMODULE : public UTCore
             metrics.framesDroppedFRC = -1;
             metrics.framesRepeatedFRC = -1;
             metrics.framesRepeatedMiss = -1;
+            metrics.underflow = -1;
             metrics.id = _sinkId.value;
 
             VIDEOSINK_GET_PROPERTY_SUCCESS(sinkHandle, videosink::Property::METRIC_FRAMES_RECEIVED, propertyValue);
@@ -379,7 +403,38 @@ class VTS_L4_AVMODULE : public UTCore
             {
                 metrics.framesRepeatedMiss = propertyValue->value->get<PropertyValue::Value::Tag::intValue>();
             }
+            propertyValue.reset();
+            VIDEOSINK_GET_PROPERTY_SUCCESS(sinkHandle, videosink::Property::METRIC_UNDERFLOWED, propertyValue);
+            if (propertyValue.has_value() && propertyValue->value.has_value())
+            {
+                metrics.underflow = propertyValue->value->get<PropertyValue::Value::Tag::intValue>();
+            }
             videoSinkMetrics.push_back(metrics);
+        }
+    }
+    void getAVClockMetrics(vector<avClockMetrics_t> &avClockMetrics)
+    {
+        avClockMetrics.clear();
+        for (const auto& [_clockId, clockHandle, eventListener] : mAVClockList)
+        {
+            avClockMetrics_t metrics;
+            optional<PropertyValue> propertyValue;
+            metrics.id = _clockId.value;
+            metrics.avSyncAccuracyMs = -1;
+            metrics.avResyncCount = -1;
+            propertyValue.reset();
+            AVCLOCK_GET_PROPERTY_SUCCESS(clockHandle, avclock::Property::METRIC_AV_SYNC_ACCURACY_MS, propertyValue);
+            if (propertyValue.has_value() && propertyValue->value.has_value())
+            {
+                metrics.avSyncAccuracyMs = propertyValue->value->get<PropertyValue::Value::Tag::intValue>();
+            }
+            propertyValue.reset();
+            AVCLOCK_GET_PROPERTY_SUCCESS(clockHandle, avclock::Property::METRIC_AV_RESYNC_COUNT, propertyValue);
+            if (propertyValue.has_value() && propertyValue->value.has_value())
+            {
+                metrics.avResyncCount = propertyValue->value->get<PropertyValue::Value::Tag::intValue>();
+            }
+            avClockMetrics.push_back(metrics);
         }
     }
 
@@ -502,6 +557,16 @@ class VTS_L4_AVMODULE : public UTCore
             {
                 UT_ASSERT_TRUE(false);
             }*/
+            UT_LOG_INFO("Video sink metrics (id=%d): received=%d presented=%d droppedLate=%d"
+                        "droppedFRC=%d repeatedFRC=%d repeatedMiss=%d underflow=%d",
+                        videoSinkMetrics[i].id,
+                        videoSinkMetrics[i].receivedFrames,
+                        videoSinkMetrics[i].presentedFrames,
+                        videoSinkMetrics[i].framesDroppedLate,
+                        videoSinkMetrics[i].framesDroppedFRC,
+                        videoSinkMetrics[i].framesRepeatedFRC,
+                        videoSinkMetrics[i].framesRepeatedMiss,
+                        videoSinkMetrics[i].underflow);
             if(videoSinkMetrics[i].receivedFrames != -1)
             {
                 if(isTrickMode)
@@ -511,7 +576,7 @@ class VTS_L4_AVMODULE : public UTCore
                 else
                 {
                     UT_ASSERT_EQUAL(videoSinkMetrics[i].receivedFrames,
-                                    actualMetrics.receivedFrames);
+                                    static_cast<int32_t>(gStreamConfiguration.numOfVideoFrames));
                 }
             }
             else
@@ -538,6 +603,52 @@ class VTS_L4_AVMODULE : public UTCore
             else
             {
                 UT_LOG_INFO("Video sink frames repeated miss metric is not yet implemented by the vendor");
+            }
+            if(videoSinkMetrics[i].underflow != -1)
+            {
+                if(!isTrickMode)
+                {
+                    UT_ASSERT_EQUAL(videoSinkMetrics[i].underflow, 0);
+                }
+            }
+            else
+            {
+                UT_LOG_INFO("Video sink underflow metric is not yet implemented by the vendor");
+            }
+            break;
+        }
+    }
+
+    void validateAVClockMetrics(int32_t id, vector<avClockMetrics_t> &avClockMetrics, bool isTrickMode)
+    {
+        for (size_t i = 0; i < avClockMetrics.size(); ++i)
+        {
+            if(avClockMetrics[i].id != id)
+            continue;
+            if(avClockMetrics[i].avSyncAccuracyMs != -1)
+            {
+                UT_LOG_INFO("AV sync accuracy (audio after video): %d ms", avClockMetrics[i].avSyncAccuracyMs);
+                if(!isTrickMode && gStreamConfiguration.hasAvSyncLimits)
+                {
+                    UT_ASSERT_TRUE(avClockMetrics[i].avSyncAccuracyMs >= gStreamConfiguration.avSyncMinMs);
+                    UT_ASSERT_TRUE(avClockMetrics[i].avSyncAccuracyMs <= gStreamConfiguration.avSyncMaxMs);
+                }
+            }
+            else
+            {
+                UT_LOG_INFO("AV sync accuracy metric is not yet implemented by the vendor");
+            }
+            if(avClockMetrics[i].avResyncCount != -1)
+            {
+                UT_LOG_INFO("AV resync count: %d", avClockMetrics[i].avResyncCount);
+                if(!isTrickMode)
+                {
+                    UT_ASSERT_EQUAL(avClockMetrics[i].avResyncCount, 0);
+                }
+            }
+            else
+            {
+                UT_LOG_INFO("AV resync count metric is not yet implemented by the vendor");
             }
             break;
         }
@@ -648,6 +759,7 @@ class VTS_L4_AVMODULE : public UTCore
             gAudioDecoderMetrics[0].droppedFrames);
 
         getVideoSinkMetrics(gVideoSinkMetrics);
+        getAVClockMetrics(gAVClockMetrics);
 
         bool isTrickMode = hasTrickModeAction(trickModes);
         validateAudioDecoderMetrics(gAudioDecoderMetrics[0].id,
@@ -656,6 +768,7 @@ class VTS_L4_AVMODULE : public UTCore
                                     gVideoDecoderMetrics, gActualVideoDecoderMetrics, isTrickMode);
         validateVideoSinkMetrics(gVideoSinkMetrics[0].id,
                                     gVideoSinkMetrics, gActualVideoSinkMetrics, isTrickMode);
+        validateAVClockMetrics(gAVClockMetrics[0].id, gAVClockMetrics, isTrickMode);
         mPlayer->stop();
         mPlayer->close();
         mPlayer.reset();
