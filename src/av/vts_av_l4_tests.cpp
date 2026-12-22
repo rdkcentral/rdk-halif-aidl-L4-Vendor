@@ -1041,7 +1041,7 @@ class VTS_L4_AVMODULE : public UTCore
         UT_ASSERT_TRUE(!mAudioDecoderList.empty() && !mVideoDecoderList.empty());
 
         auto& aDec = std::get<2>(mAudioDecoderList[mActAudioDec]);
-        auto& vDec = std::get<2>(mVideoDecoderList[mACtVideoDec]);
+        auto& vDec = std::get<2>(mVideoDecoderList[mActVideoDec]);
 
         UT_ASSERT_EQUAL(aDec->getErrorCount(), static_cast<int32_t>(gStreamConfiguration.numOfAudioErrorFrames));
         UT_ASSERT_EQUAL(vDec->getErrorCount(), static_cast<int32_t>(gStreamConfiguration.numOfVideoErrorFrames));
