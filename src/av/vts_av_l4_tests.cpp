@@ -1149,8 +1149,8 @@ class VTS_L4_AVMODULE : public UTCore
         if (ad >= 0) mActAudioDec  = ad;    // on failure, fall back to index 0 so later checks still run
         if (vd >= 0) mActVideoDec  = vd;
         if (as >= 0) mActAudioSink = as;
-        if (vs >= 0) mActVideoSink = vs; 
-        if (ac >= 0) mActAVClock = ac; 
+        if (vs >= 0) mActVideoSink = vs;
+        if (ac >= 0) mActAVClock = ac;
 
         UT_LOG_INFO("Event check : active audioDecoder=%d videoDecoder=%d audioSink=%d videoSink=%d avClock=%d",
                     activeAudioDecoderId(), activeVideoDecoderId(),
@@ -1235,8 +1235,9 @@ class VTS_L4_AVMODULE : public UTCore
         detectActiveComponents();
 
         auto& clk = std::get<2>(mAVClockList[mActAVClock]);
-        UT_ASSERT_TRUE(clk->checkStateTransition(::com::rdk::hal::avclock::State::READY,
+        UT_ASSERT_TRUE(clk->checkStateTransistion(::com::rdk::hal::avclock::State::READY,
                                                  ::com::rdk::hal::avclock::State::STARTED));
+    }
 
     /* Track switches may or may not flush/underflow depending on the vendor, so those are not asserted */
     void validateTrackSwitchEvents()
@@ -1248,6 +1249,7 @@ class VTS_L4_AVMODULE : public UTCore
         e.seeks     = 0;
         validateDecoderEvents();
         validateSinkEvents(e);
+        validateAVClockEvents();
     }
 
 /*
