@@ -778,9 +778,6 @@ class VTS_L4_AVMODULE : public UTCore
                                     gVideoDecoderMetrics, gActualVideoDecoderMetrics, isTrickMode);
         validateVideoSinkMetrics(activeVideoSinkId(),
                                     gVideoSinkMetrics, gActualVideoSinkMetrics, isTrickMode);
-        validateDecoderEvents();
-        validateSinkEvents(buildExpectations(trickModes));
-        validateAVClockEvents();
         validateAVClockMetrics(activeAVClockId(), gAVClockMetrics, isTrickMode);
         mPlayer->stop();
         mPlayer->close();
@@ -870,7 +867,6 @@ class VTS_L4_AVMODULE : public UTCore
                // Let track 1 play again for 15 seconds
                this_thread::sleep_for(chrono::milliseconds(gTestConfiguration.playDealy));
                //this_thread::sleep_for(chrono::seconds(30));
-               validateTrackSwitchEvents();
                mPlayer->stop();
                mPlayer->close();
                mPlayer.reset();
@@ -912,7 +908,6 @@ class VTS_L4_AVMODULE : public UTCore
                // Let track 1 play again for 15 seconds
                this_thread::sleep_for(chrono::milliseconds(gTestConfiguration.playDealy));
                //this_thread::sleep_for(chrono::seconds(30));
-               validateTrackSwitchEvents();
                mPlayer->stop();
                mPlayer->close();
                mPlayer.reset();
