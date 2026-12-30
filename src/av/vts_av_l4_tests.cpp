@@ -1235,7 +1235,7 @@ class VTS_L4_AVMODULE : public UTCore
         detectActiveComponents();
 
         auto& clk = std::get<2>(mAVClockList[mActAVClock]);
-        UT_ASSERT_TRUE(clk->checkStateTransistion(::com::rdk::hal::avclock::State::READY,
+        UT_ASSERT_TRUE(clk->checkStateTransition(::com::rdk::hal::avclock::State::READY,
                                                  ::com::rdk::hal::avclock::State::STARTED));
     }
 
