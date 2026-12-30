@@ -741,8 +741,6 @@ class VTS_L4_AVMODULE : public UTCore
                     UT_ASSERT_TRUE(false);
             }
         }
-        harvestVideoFirstFrame();
-        detectActiveComponents();
         UT_LOG_INFO("METRICS_DEBUG: Reading metrics before the player stops");
         getVideoDecoderMetrics(gVideoDecoderMetrics);
         if (auto* vm = findMetricsById(gVideoDecoderMetrics, activeVideoDecoderId()))
