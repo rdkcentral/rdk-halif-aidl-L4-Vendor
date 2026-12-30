@@ -1142,7 +1142,7 @@ class VTS_L4_AVMODULE : public UTCore
             return l->checkStateTransistion(videosink::State::STARTING, videosink::State::STARTED); }, 3000);
 
         int ac = findActive(mAVClockList, [](auto& l){
-            return l->checkStateTransistion(::com::rdk::hal::avclock::State::READY,
+            return l->checkStateTransition(::com::rdk::hal::avclock::State::READY,
                                            ::com::rdk::hal::avclock::State::STARTED); }, 3000);
 
         UT_ASSERT_TRUE(ad >= 0 && vd >= 0 && as >= 0 && vs >= 0 && ac >= 0);   // no component reported STARTING -> STARTED
