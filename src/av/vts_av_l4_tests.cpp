@@ -780,7 +780,8 @@ class VTS_L4_AVMODULE : public UTCore
                                     gVideoSinkMetrics, gActualVideoSinkMetrics, isTrickMode);
         validateDecoderEvents();
         validateSinkEvents(buildExpectations(trickModes));
-        validateAVClockMetrics(gAVClockMetrics[0].id, gAVClockMetrics, isTrickMode);
+        validateAVClockEvents();
+        validateAVClockMetrics(activeAVClockId(), gAVClockMetrics, isTrickMode);
         mPlayer->stop();
         mPlayer->close();
         mPlayer.reset();
@@ -1014,7 +1015,7 @@ class VTS_L4_AVMODULE : public UTCore
     /* One first-frame PTS per play/seek segment (the video listener only records the first one) */
     std::vector<int64_t> mVideoFirstPts;
     bool mActiveDetected = false;
-    size_t mActAudioDec = 0, mActVideoDec = 0, mActAudioSink = 0, mActVideoSink = 0;
+    size_t mActAudioDec = 0, mActVideoDec = 0, mActAudioSink = 0, mActVideoSink = 0, mActAVClock = 0;
 
     int32_t activeAudioDecoderId()
     {
@@ -1029,6 +1030,11 @@ class VTS_L4_AVMODULE : public UTCore
     int32_t activeVideoSinkId()
     {
         return std::get<0>(mVideoSinkList[mActVideoSink]).value;
+    }
+
+    int32_t activeAVClockId()
+    {
+        return std::get<0>(mAVClockList[mActAVClock]).value;
     }
 
     /* Unregister the old audio sink listener and register a fresh one (it has no reset) */
@@ -1057,11 +1063,12 @@ class VTS_L4_AVMODULE : public UTCore
             l->resetResumed();
             l->resetStateChanges();
         }
+        for (auto& [id, h, l] : mAVClockList) { l->resetStateChanges(); }
         replaceAudioSinkListeners();
         mVideoFirstPts.clear();
 
         mActiveDetected = false;
-        mActAudioDec = mActVideoDec = mActAudioSink = mActVideoSink = 0;
+        mActAudioDec = mActVideoDec = mActAudioSink = mActVideoSink = mActAVClock = 0;
     }
 
     /* Close the current play/seek segment: record its first-frame PTS, then re-arm the listener */
@@ -1134,15 +1141,20 @@ class VTS_L4_AVMODULE : public UTCore
         int vs = findActive(mVideoSinkList, [](auto& l){
             return l->checkStateTransistion(videosink::State::STARTING, videosink::State::STARTED); }, 3000);
 
-        UT_ASSERT_TRUE(ad >= 0 && vd >= 0 && as >= 0 && vs >= 0);   // no component reported STARTING -> STARTED
+        int ac = findActive(mAVClockList, [](auto& l){
+            return l->checkStateTransistion(::com::rdk::hal::avclock::State::READY,
+                                           ::com::rdk::hal::avclock::State::STARTED); }, 3000);
+
+        UT_ASSERT_TRUE(ad >= 0 && vd >= 0 && as >= 0 && vs >= 0 && ac >= 0);   // no component reported STARTING -> STARTED
         if (ad >= 0) mActAudioDec  = ad;    // on failure, fall back to index 0 so later checks still run
         if (vd >= 0) mActVideoDec  = vd;
         if (as >= 0) mActAudioSink = as;
-        if (vs >= 0) mActVideoSink = vs;
+        if (vs >= 0) mActVideoSink = vs; 
+        if (ac >= 0) mActAVClock = ac; 
 
-        UT_LOG_INFO("Event check : active audioDecoder=%d videoDecoder=%d audioSink=%d videoSink=%d",
+        UT_LOG_INFO("Event check : active audioDecoder=%d videoDecoder=%d audioSink=%d videoSink=%d avClock=%d",
                     activeAudioDecoderId(), activeVideoDecoderId(),
-                    std::get<0>(mAudioSinkList[mActAudioSink]).value, activeVideoSinkId());
+                    std::get<0>(mAudioSinkList[mActAudioSink]).value, activeVideoSinkId(), activeAVClockId());
         mActiveDetected = true;
     }
 
@@ -1214,6 +1226,17 @@ class VTS_L4_AVMODULE : public UTCore
         UT_ASSERT_TRUE(aSink->checkStateTransistion(::com::rdk::hal::audiosink::State::STARTING,
                                                    ::com::rdk::hal::audiosink::State::STARTED));
     }
+
+    void validateAVClockEvents()
+    {
+        UT_LOG_INFO("Starting to validate AV clock Events");
+        UT_ASSERT_TRUE(!mAVClockList.empty());
+        if (mAVClockList.empty()) return;
+        detectActiveComponents();
+
+        auto& clk = std::get<2>(mAVClockList[mActAVClock]);
+        UT_ASSERT_TRUE(clk->checkStateTransition(::com::rdk::hal::avclock::State::READY,
+                                                 ::com::rdk::hal::avclock::State::STARTED));
 
     /* Track switches may or may not flush/underflow depending on the vendor, so those are not asserted */
     void validateTrackSwitchEvents()
