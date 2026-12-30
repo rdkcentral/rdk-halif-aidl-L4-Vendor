@@ -64,16 +64,23 @@
 
 #include "vts_av_l4_init.h"
 #include "vts_av_l4_parse_testconfig.h"
+#include "vts_avclock.h"
 
 using namespace std;
 
 UT_status_t VTS_AV_init()
 {
 
+    if(getAVClockService() != UT_STATUS_OK)
+    {
+        UT_LOG_ERROR("Failed to get AV clock service");
+        return UT_STATUS_FAILURE;
+    }
 
     string playerName = vts_av_parse_get_palayer("AVModule");
 
     VTSPlayer::globalInit(playerName);
+
     return UT_STATUS_OK;
 }
 
